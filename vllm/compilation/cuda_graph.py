@@ -2,7 +2,9 @@
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 
 import dataclasses
+import json
 import logging
+import os
 import weakref
 from collections import Counter
 from collections.abc import Callable
@@ -15,6 +17,7 @@ import torch
 from vllm.compilation.counter import compilation_counter
 from vllm.compilation.cudagraph_pool import capture_pool
 from vllm.config import CUDAGraphMode, VllmConfig
+from vllm.config.compilation import CompilationMode
 from vllm.forward_context import (
     BatchDescriptor,
     get_forward_context,
@@ -139,6 +142,53 @@ class CUDAGraphOptions:
     debug_log_enable: bool = True
     gc_disable: bool = False
     weak_ref_output: bool = True
+
+
+def _cuda_graph_annotations_path() -> str:
+    """Output path for the per-kernel module-FQN annotations, or "" if disabled.
+
+    Set VLLM_CUDA_GRAPH_ANNOTATIONS_PATH to record which nn.Module produced
+    each kernel node of the captured CUDA graphs. Needs a PyTorch with
+    torch.cuda.graph(enable_annotations=...) and, to get names for compiled
+    kernels, triton.cudagraph_kernel_annotations (set in wrapper.py).
+    """
+    return os.environ.get("VLLM_CUDA_GRAPH_ANNOTATIONS_PATH", "")
+
+
+def _dump_cuda_graph_annotations(path: str) -> None:
+    """Write every kernel annotation recorded so far to `path` as JSON.
+
+    The registry accumulates across captures, so the file grows as each
+    piecewise graph is captured and the last write is complete.
+    """
+    from torch.cuda import graph_annotations
+
+    annotations = {
+        str(tools_id): value
+        for tools_id, value in graph_annotations.get_kernel_annotations().items()
+    }
+    names = {
+        a["module_name"]
+        for value in annotations.values()
+        for a in value
+        if isinstance(a, dict) and a.get("module_name")
+    }
+    if not annotations:
+        logger.warning(
+            "VLLM_CUDA_GRAPH_ANNOTATIONS_PATH is set but no kernel annotations "
+            "were recorded; this needs a PyTorch with CUDA graph kernel "
+            "annotations, cuda-bindings and CUDA driver/compat >= 13.1."
+        )
+        return
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(annotations, f)
+    logger.info(
+        "Wrote %d kernel annotations (%d distinct modules) to %s",
+        len(annotations),
+        len(names),
+        path,
+    )
 
 
 class CUDAGraphWrapper:
@@ -280,7 +330,25 @@ class CUDAGraphWrapper:
             entry.input_addresses = input_addresses
             cudagraph = torch.cuda.CUDAGraph()
 
+            annotations_path = _cuda_graph_annotations_path()
+            graph_kwargs: dict[str, Any] = {}
+            if annotations_path:
+                graph_kwargs["enable_annotations"] = True
+
             with ExitStack() as stack:
+                if (
+                    annotations_path
+                    and isinstance(self.runnable, torch.nn.Module)
+                    and self.vllm_config.compilation_config.mode == CompilationMode.NONE
+                ):
+                    # Eager module: name each layer's kernels with forward hooks.
+                    # (Compiled code is named by Inductor, so it needs no hooks.)
+                    from torch.cuda import graph_annotations
+
+                    for handle in graph_annotations.register_fqn_annotation_hooks(
+                        self.runnable
+                    ):
+                        stack.callback(handle.remove)
                 if self.cudagraph_options.gc_disable:
                     # during every model forward for piecewise cudagraph
                     # mode, we will capture many pieces of cudagraphs
@@ -311,6 +379,7 @@ class CUDAGraphWrapper:
                     cudagraph,
                     pool=graph_pool,
                     stream=current_stream(),
+                    **graph_kwargs,
                 ):
                     # `output` is managed by pytorch's cudagraph pool
                     output = self.runnable(*args, **kwargs)
@@ -332,6 +401,9 @@ class CUDAGraphWrapper:
             # to save memory
             entry.output = weak_ref_tensors(output)
             entry.cudagraph = cudagraph
+
+            if annotations_path:
+                _dump_cuda_graph_annotations(annotations_path)
 
             compilation_counter.num_cudagraph_captured += 1
 
