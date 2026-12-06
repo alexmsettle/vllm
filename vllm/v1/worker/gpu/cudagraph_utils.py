@@ -18,9 +18,8 @@ from vllm.compilation.breakable_cudagraph import (
     is_breakable_cudagraph_enabled,
 )
 from vllm.compilation.counter import compilation_counter
-from vllm.compilation.cuda_graph import (
-    CUDAGraphStat,
-    CUDAGraphWrapper,
+from vllm.compilation.cuda_graph import CUDAGraphStat, CUDAGraphWrapper
+from vllm.compilation.cuda_graph_annotations import (
     cuda_graph_annotations_path,
     dump_cuda_graph_annotations,
 )
