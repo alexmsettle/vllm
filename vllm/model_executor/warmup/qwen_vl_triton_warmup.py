@@ -19,7 +19,11 @@ _MROPE_TOKEN_COUNTS = (1, 2, 16)
 
 
 def _warm_vision(model: torch.nn.Module, device: torch.device) -> None:
-    from vllm.model_executor.models.qwen3_vl import Qwen3_VisionTransformer
+    try:
+        from vllm.model_executor.models.qwen3_vl import Qwen3_VisionTransformer
+    except ImportError:
+        # qwen3_vl needs torchvision; without it there is no Qwen3-VL to warm.
+        return
 
     for visual in model.modules():
         if not isinstance(visual, Qwen3_VisionTransformer):
