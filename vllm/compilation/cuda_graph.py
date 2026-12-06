@@ -144,7 +144,7 @@ class CUDAGraphOptions:
     weak_ref_output: bool = True
 
 
-def _cuda_graph_annotations_path() -> str:
+def cuda_graph_annotations_path() -> str:
     """Output path for the per-kernel module-FQN annotations, or "" if disabled.
 
     Set VLLM_CUDA_GRAPH_ANNOTATIONS_PATH to record which nn.Module produced
@@ -155,7 +155,7 @@ def _cuda_graph_annotations_path() -> str:
     return os.environ.get("VLLM_CUDA_GRAPH_ANNOTATIONS_PATH", "")
 
 
-def _dump_cuda_graph_annotations(path: str) -> None:
+def dump_cuda_graph_annotations(path: str) -> None:
     """Write every kernel annotation recorded so far to `path` as JSON.
 
     The registry accumulates across captures, so the file grows as each
@@ -330,7 +330,7 @@ class CUDAGraphWrapper:
             entry.input_addresses = input_addresses
             cudagraph = torch.cuda.CUDAGraph()
 
-            annotations_path = _cuda_graph_annotations_path()
+            annotations_path = cuda_graph_annotations_path()
             graph_kwargs: dict[str, Any] = {}
             if annotations_path:
                 graph_kwargs["enable_annotations"] = True
@@ -403,7 +403,7 @@ class CUDAGraphWrapper:
             entry.cudagraph = cudagraph
 
             if annotations_path:
-                _dump_cuda_graph_annotations(annotations_path)
+                dump_cuda_graph_annotations(annotations_path)
 
             compilation_counter.num_cudagraph_captured += 1
 
