@@ -38,7 +38,9 @@ def annotate_layer(layer_name: str) -> AbstractContextManager[None]:
         return nullcontext()
     from torch.cuda import graph_annotations
 
-    return graph_annotations.mark_kernels({"module_name": f"L.{layer_name}"})
+    # TEST ONLY: a separate key, so Inductor's own "module_name" for the same
+    # kernels (if any) is not overwritten by this inner scope.
+    return graph_annotations.mark_kernels({"vllm_layer": f"L.{layer_name}"})
 
 
 def _per_rank_path(path: str) -> str:
