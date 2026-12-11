@@ -16,7 +16,6 @@ from vllm.compilation.counter import compilation_counter
 from vllm.compilation.cuda_graph_annotations import (
     capture_kwargs,
     cuda_graph_annotations_path,
-    dump_cuda_graph_annotations,
 )
 from vllm.compilation.cudagraph_pool import capture_pool
 from vllm.config import CUDAGraphMode, VllmConfig
@@ -367,9 +366,6 @@ class CUDAGraphWrapper:
             # to save memory
             entry.output = weak_ref_tensors(output)
             entry.cudagraph = cudagraph
-
-            if annotations_path:
-                dump_cuda_graph_annotations(annotations_path)
 
             compilation_counter.num_cudagraph_captured += 1
 
