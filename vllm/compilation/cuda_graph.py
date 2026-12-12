@@ -13,14 +13,9 @@ from unittest.mock import patch
 import torch
 
 from vllm.compilation.counter import compilation_counter
-from vllm.compilation.cuda_graph_annotations import (
-    capture_kwargs,
-    cuda_graph_annotations_path,
-    dump_cuda_graph_annotations,
-)
+from vllm.compilation.cuda_graph_annotations import capture_kwargs
 from vllm.compilation.cudagraph_pool import capture_pool
 from vllm.config import CUDAGraphMode, VllmConfig
-from vllm.config.compilation import CompilationMode
 from vllm.forward_context import (
     BatchDescriptor,
     get_forward_context,
@@ -286,22 +281,7 @@ class CUDAGraphWrapper:
             entry.input_addresses = input_addresses
             cudagraph = torch.cuda.CUDAGraph()
 
-            annotations_path = cuda_graph_annotations_path()
-
             with ExitStack() as stack:
-                if (
-                    annotations_path
-                    and isinstance(self.runnable, torch.nn.Module)
-                    and self.vllm_config.compilation_config.mode == CompilationMode.NONE
-                ):
-                    # Eager module: name each layer's kernels with forward hooks.
-                    # (Compiled code is named by Inductor, so it needs no hooks.)
-                    from torch.cuda._graph_annotations import (
-                        register_fqn_annotation_hooks,
-                    )
-
-                    for handle in register_fqn_annotation_hooks(self.runnable):
-                        stack.callback(handle.remove)
                 if self.cudagraph_options.gc_disable:
                     # during every model forward for piecewise cudagraph
                     # mode, we will capture many pieces of cudagraphs
@@ -345,7 +325,7 @@ class CUDAGraphWrapper:
                     cudagraph,
                     pool=graph_pool,
                     stream=current_stream(),
-                    **capture_kwargs(),
+                    **capture_kwargs(self.vllm_config),
                 ):
                     # `output` is managed by pytorch's cudagraph pool
                     output = self.runnable(*args, **kwargs)
@@ -367,9 +347,6 @@ class CUDAGraphWrapper:
             # to save memory
             entry.output = weak_ref_tensors(output)
             entry.cudagraph = cudagraph
-
-            if annotations_path:
-                dump_cuda_graph_annotations(annotations_path)
 
             compilation_counter.num_cudagraph_captured += 1
 
