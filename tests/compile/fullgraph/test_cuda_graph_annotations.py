@@ -56,6 +56,9 @@ def _record(monkeypatch, tmp_path, compilation_config, workaround=True) -> set[s
     monkeypatch.setenv(
         "VLLM_CUDA_GRAPH_ANNOTATIONS_ATTN_WORKAROUND", "1" if workaround else "0"
     )
+    # The availability check above initializes the CUDA driver in this process,
+    # so a forked engine process could not.
+    monkeypatch.setenv("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
     llm = LLM(
         model=MODEL,
         gpu_memory_utilization=0.3,
