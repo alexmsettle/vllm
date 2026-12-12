@@ -365,6 +365,12 @@ class Attention(nn.Module, AttentionLayerBase):
         )
         self.quant_config = quant_config
         self.layer_name = prefix
+        # TEMPORARY WORKAROUND, see annotate_layer().
+        profiler_config = vllm_config.profiler_config
+        self.annotate_cuda_graph_kernels = bool(
+            profiler_config.cuda_graph_annotations_path
+            and profiler_config.cuda_graph_annotations_attn_workaround
+        )
 
         self.num_heads = num_heads
         self.head_size = head_size
@@ -838,7 +844,7 @@ def unified_kv_cache_update(
         assert hasattr(attn_layer.impl, "do_kv_cache_update"), (
             f"{attn_layer.impl.__class__.__name__} does not support kv cache update"
         )
-        with annotate_layer(layer_name):
+        with annotate_layer(attn_layer):
             attn_layer.impl.do_kv_cache_update(  # type: ignore[attr-defined]
                 attn_layer,
                 key,
@@ -885,7 +891,7 @@ def unified_attention_with_output(
     layer_name = _resolve_layer_name(layer_name)
     attn_metadata, self, kv_cache, _ = get_attention_context(layer_name)
 
-    with annotate_layer(layer_name):
+    with annotate_layer(self):
         self.impl.forward(
             self,
             query,

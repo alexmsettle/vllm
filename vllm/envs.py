@@ -359,7 +359,6 @@ if TYPE_CHECKING:
     VLLM_ELASTIC_EP_SCALE_UP_LAUNCH: bool = False
     VLLM_ELASTIC_EP_DRAIN_REQUESTS: bool = False
     VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS: bool = True
-    VLLM_CUDA_GRAPH_ANNOTATIONS_PATH: str = ""
     VLLM_XPU_SUPPORT_FP8_QUERY: bool | None = None
     VLLM_XPU_USE_SAMPLER_KERNEL: bool = True
     VLLM_XPU_INC_WNA16_BACKEND: Literal["auto", "ark", "w4a16", "w4a8"] = "auto"
@@ -2463,13 +2462,6 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # memory allocation. Enabled by default as of v0.21.0
     "VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS": lambda: bool(
         int(os.getenv("VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS", "1"))
-    ),
-    # If set, record which nn.Module launched each kernel of the captured CUDA
-    # graphs and write the annotations to this JSON file (one file per rank,
-    # <name>.rank<N>.json, when there are several). Requires a PyTorch
-    # with torch.cuda.graph_annotations.
-    "VLLM_CUDA_GRAPH_ANNOTATIONS_PATH": lambda: os.getenv(
-        "VLLM_CUDA_GRAPH_ANNOTATIONS_PATH", ""
     ),
     # whether use xpu specific sample kernel
     # Whether XPU attention takes an FP8 query. If unset, enabled on Xe3p

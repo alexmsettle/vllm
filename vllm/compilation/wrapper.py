@@ -117,14 +117,6 @@ class TorchCompileWithNoGuardsWrapper:
         if mode is None:
             raise RuntimeError("Compilation mode cannot be NO_COMPILATION")
 
-        if envs.VLLM_CUDA_GRAPH_ANNOTATIONS_PATH:
-            # Have Inductor wrap each kernel call in a module-FQN annotation so
-            # CUDA graph kernel nodes can be named (see compilation/cuda_graph.py).
-            # Must be set before init_backend(): VllmBackend copies this dict.
-            vllm_config.compilation_config.inductor_compile_config[
-                "triton.cudagraph_kernel_annotations"
-            ] = True
-
         backend = vllm_config.compilation_config.init_backend(
             vllm_config,
             prefix=compile_prefix,
